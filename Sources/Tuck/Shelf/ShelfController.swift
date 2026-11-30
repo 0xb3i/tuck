@@ -190,7 +190,7 @@ final class ShelfController: NSObject {
 
     /// 序号只在按数字能打开时显示；数字键关闭时始终隐藏。
     private func updateNumberVisibility() {
-        let visible = acceptsNumberKeys && preferences.numberKeyMode != .off
+        let visible = acceptsNumberKeys && preferences.digitsWorkOnHover
         for case let view as ShelfItemView in stack.arrangedSubviews {
             view.showsNumber = visible
         }
@@ -370,8 +370,10 @@ final class ShelfController: NSObject {
 
     // MARK: - 打开
 
-    /// 由数字键 1…9 或 ⌥1…⌥9 触发；index 从 0 开始。
+    /// 由数字键 1…9 或 ⌥1…⌥9 触发（⌥ 随时可用时暂存夹收起也会触发）；index 从 0 开始。
     func openItem(at index: Int) {
+        // 收起期间文件可能被移动，先跟到新位置再打开。
+        if !isShown { store.refresh() }
         guard store.items.indices.contains(index) else {
             NSSound.beep()
             return

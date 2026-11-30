@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private var numberHotKeys: [HotKeyCenter.Token] = []
+    private var globalOptionDigitHotKeys: [HotKeyCenter.Token] = []
 
     /// 数字键 1…9 的虚拟键码（ANSI 布局）。
     private let digitKeyCodes = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSLog("Tuck: \(preferences.toggleShortcut.displayString) 注册失败，可能已被其他应用占用")
         }
 
+        refreshGlobalOptionDigitHotKeys()
         shelf.onAcceptsNumberKeysChange = { [weak self] accepts in
             self?.setNumberHotKeysEnabled(accepts)
         }
@@ -68,25 +70,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func preferencesDidChange() {
         shelf.relayout()
+        refreshGlobalOptionDigitHotKeys()
         if shelf.acceptsNumberKeys {
             setNumberHotKeysEnabled(true)
         }
     }
 
-    /// 数字键只在暂存夹响应数字键期间（鼠标停在上面或刚用快捷键唤出）占用，之后立即归还；按法由设置决定。
+    /// 悬停期间的数字键只在暂存夹响应数字键时（鼠标停在上面或刚用快捷键唤出）占用，之后立即归还；按法由设置决定。
     private func setNumberHotKeysEnabled(_ enabled: Bool) {
         numberHotKeys.forEach(HotKeyCenter.shared.unregister)
-        numberHotKeys.removeAll()
-        guard enabled else { return }
+        numberHotKeys = enabled ? registerDigitHotKeys(modifierSets: preferences.hoverDigitModifierSets) : []
+    }
+
+    /// ⌥ + 数字设为“随时”时常驻注册，暂存夹收起也能直接打开第几项。
+    private func refreshGlobalOptionDigitHotKeys() {
+        let wanted = preferences.optionDigitMode == .always
+        guard wanted != !globalOptionDigitHotKeys.isEmpty else { return }
+        globalOptionDigitHotKeys.forEach(HotKeyCenter.shared.unregister)
+        globalOptionDigitHotKeys = wanted ? registerDigitHotKeys(modifierSets: [optionKey]) : []
+        if wanted, globalOptionDigitHotKeys.count < digitKeyCodes.count {
+            NSLog("Tuck: 部分 ⌥ + 数字已被其他应用占用，仅注册了 \(globalOptionDigitHotKeys.count) 个")
+        }
+    }
+
+    private func registerDigitHotKeys(modifierSets: [Int]) -> [HotKeyCenter.Token] {
+        var tokens: [HotKeyCenter.Token] = []
         for (index, keyCode) in digitKeyCodes.enumerated() {
-            for modifiers in preferences.numberKeyMode.modifierSets {
+            for modifiers in modifierSets {
                 if let token = HotKeyCenter.shared.register(keyCode: keyCode, modifiers: modifiers, handler: { [weak self] in
                     self?.shelf.openItem(at: index)
                 }) {
-                    numberHotKeys.append(token)
+                    tokens.append(token)
                 }
             }
         }
+        return tokens
     }
 
     @objc private func openSettings() {

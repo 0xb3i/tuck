@@ -14,29 +14,17 @@ enum ShelfEdge: String, CaseIterable {
     }
 }
 
-/// 数字键打开暂存项的按法。
-enum NumberKeyMode: String, CaseIterable {
-    case plain
-    case option
-    case both
+/// ⌥ + 数字键打开暂存项的生效范围。
+enum OptionDigitMode: String, CaseIterable {
+    case always
+    case hover
     case off
 
     var title: String {
         switch self {
-        case .plain: return "直接按数字"
-        case .option: return "⌥ + 数字"
-        case .both: return "两种都可以"
+        case .always: return "随时"
+        case .hover: return "仅悬停时"
         case .off: return "关闭"
-        }
-    }
-
-    /// 需要注册的 Carbon 修饰键组合。
-    var modifierSets: [Int] {
-        switch self {
-        case .plain: return [0]
-        case .option: return [optionKey]
-        case .both: return [0, optionKey]
-        case .off: return []
         }
     }
 }
@@ -79,7 +67,9 @@ final class Preferences: ObservableObject {
         static let edge = "shelfEdge"
         static let removeAfterDragOut = "removeAfterDragOut"
         static let toggleShortcut = "toggleShortcut"
-        static let numberKeyMode = "numberKeyMode"
+        static let legacyNumberKeyMode = "numberKeyMode"
+        static let plainDigitsOnHover = "plainDigitsOnHover"
+        static let optionDigitMode = "optionDigitMode"
         static let showOnFileDrag = "showOnFileDrag"
         static let triggerSize = "triggerSize"
         static let revealDelay = "revealDelay"
@@ -90,12 +80,30 @@ final class Preferences: ObservableObject {
         defaults.register(defaults: [
             Key.edge: ShelfEdge.right.rawValue,
             Key.removeAfterDragOut: true,
-            Key.numberKeyMode: NumberKeyMode.both.rawValue,
+            Key.plainDigitsOnHover: true,
+            Key.optionDigitMode: OptionDigitMode.always.rawValue,
             Key.showOnFileDrag: true,
             Key.triggerSize: TriggerSize.standard.rawValue,
             Key.revealDelay: 0.0,
             Key.hideDelay: 0.5,
         ])
+        migrateLegacyNumberKeyMode()
+    }
+
+    /// 旧版只有一个“数字键按法”选项，且都只在悬停时生效；拆成两项后按原意迁移，“两种都可以”升级为 ⌥ 随时可用。
+    private func migrateLegacyNumberKeyMode() {
+        guard let legacy = defaults.string(forKey: Key.legacyNumberKeyMode) else { return }
+        let mapping: [String: (Bool, OptionDigitMode)] = [
+            "plain": (true, .off),
+            "option": (false, .hover),
+            "both": (true, .always),
+            "off": (false, .off),
+        ]
+        if let (plain, option) = mapping[legacy] {
+            defaults.set(plain, forKey: Key.plainDigitsOnHover)
+            defaults.set(option.rawValue, forKey: Key.optionDigitMode)
+        }
+        defaults.removeObject(forKey: Key.legacyNumberKeyMode)
     }
 
     private func changed() {
@@ -125,9 +133,29 @@ final class Preferences: ObservableObject {
         set { changed(); defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.toggleShortcut) }
     }
 
-    var numberKeyMode: NumberKeyMode {
-        get { NumberKeyMode(rawValue: defaults.string(forKey: Key.numberKeyMode) ?? "") ?? .both }
-        set { changed(); defaults.set(newValue.rawValue, forKey: Key.numberKeyMode) }
+    /// 鼠标停在暂存夹上（或刚用快捷键唤出）时，直接按 1…9 打开对应项。
+    var plainDigitsOnHover: Bool {
+        get { defaults.bool(forKey: Key.plainDigitsOnHover) }
+        set { changed(); defaults.set(newValue, forKey: Key.plainDigitsOnHover) }
+    }
+
+    /// ⌥1…⌥9 打开对应项：随时（全局占用）、仅悬停时或关闭。
+    var optionDigitMode: OptionDigitMode {
+        get { OptionDigitMode(rawValue: defaults.string(forKey: Key.optionDigitMode) ?? "") ?? .always }
+        set { changed(); defaults.set(newValue.rawValue, forKey: Key.optionDigitMode) }
+    }
+
+    /// 悬停期间需要额外注册的数字键修饰键组合；⌥ 随时可用时已全局注册，不再重复。
+    var hoverDigitModifierSets: [Int] {
+        var sets: [Int] = []
+        if plainDigitsOnHover { sets.append(0) }
+        if optionDigitMode == .hover { sets.append(optionKey) }
+        return sets
+    }
+
+    /// 悬停时是否有任何数字键可用，决定是否显示序号。
+    var digitsWorkOnHover: Bool {
+        plainDigitsOnHover || optionDigitMode != .off
     }
 
     var showOnFileDrag: Bool {

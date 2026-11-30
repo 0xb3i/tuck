@@ -111,6 +111,13 @@ final class ShelfControllerTests: XCTestCase {
         XCTAssertFalse(controller.handlePanel.isVisible)
     }
 
+    func testMissingIndexWhileHiddenStaysHidden() throws {
+        try addFiles(1)
+        XCTAssertFalse(controller.isShown)
+        controller.openItem(at: 4)
+        XCTAssertFalse(controller.isShown, "收起时按不存在的序号不会弹出暂存夹")
+    }
+
     func testOpeningMissingIndexKeepsShelfOpen() throws {
         try addFiles(1)
         controller.show(reason: .hotKey)
@@ -243,6 +250,25 @@ final class ShortcutTests: XCTestCase {
 }
 
 @MainActor
+final class DigitPreferenceTests: XCTestCase {
+    func testHoverModifierSetsSkipGloballyRegisteredOption() {
+        let preferences = Preferences.shared
+        let saved = (preferences.plainDigitsOnHover, preferences.optionDigitMode)
+        defer { (preferences.plainDigitsOnHover, preferences.optionDigitMode) = saved }
+
+        preferences.plainDigitsOnHover = true
+        preferences.optionDigitMode = .always
+        XCTAssertEqual(preferences.hoverDigitModifierSets, [0], "⌥ 已常驻注册，悬停时只补直接按数字")
+        preferences.optionDigitMode = .hover
+        XCTAssertEqual(preferences.hoverDigitModifierSets, [0, optionKey])
+        preferences.plainDigitsOnHover = false
+        preferences.optionDigitMode = .off
+        XCTAssertEqual(preferences.hoverDigitModifierSets, [])
+        XCTAssertFalse(preferences.digitsWorkOnHover)
+    }
+}
+
+@MainActor
 final class NumberVisibilityTests: XCTestCase {
     func testNumbersShowOnlyWhileNumberKeysWork() throws {
         _ = NSApplication.shared
@@ -254,19 +280,25 @@ final class NumberVisibilityTests: XCTestCase {
         let store = ShelfStore(fileURL: dir.appendingPathComponent("s.json"))
         store.add([file])
         let preferences = Preferences.shared
-        preferences.numberKeyMode = .both
+        let saved = (preferences.plainDigitsOnHover, preferences.optionDigitMode)
+        preferences.plainDigitsOnHover = true
         let controller = ShelfController(store: store, preferences: preferences)
-        defer { controller.hide(); controller.handlePanel.orderOut(nil); preferences.numberKeyMode = .both }
+        defer {
+            controller.hide(); controller.handlePanel.orderOut(nil)
+            (preferences.plainDigitsOnHover, preferences.optionDigitMode) = saved
+        }
 
         let items = { controller.panel.contentView!.descendants(of: ShelfItemView.self) }
         XCTAssertFalse(items().first!.showsNumber)
         controller.show(reason: .hotKey)
         XCTAssertTrue(items().first!.showsNumber, "可按数字打开时显示序号")
-        preferences.numberKeyMode = .off
+        preferences.plainDigitsOnHover = false
+        preferences.optionDigitMode = .off
         controller.relayout()
         XCTAssertFalse(items().first!.showsNumber, "数字键关闭时不显示序号")
-        preferences.numberKeyMode = .both
+        preferences.optionDigitMode = .always
         controller.relayout()
+        XCTAssertTrue(items().first!.showsNumber, "只开 ⌥ + 数字时悬停也显示序号")
         controller.hide()
         XCTAssertFalse(items().first!.showsNumber)
     }
