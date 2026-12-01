@@ -74,6 +74,7 @@ final class Preferences: ObservableObject {
         static let triggerSize = "triggerSize"
         static let revealDelay = "revealDelay"
         static let hideDelay = "hideDelay"
+        static let showMenuBarIcon = "showMenuBarIcon"
     }
 
     init() {
@@ -86,6 +87,7 @@ final class Preferences: ObservableObject {
             Key.triggerSize: TriggerSize.standard.rawValue,
             Key.revealDelay: 0.0,
             Key.hideDelay: 0.5,
+            Key.showMenuBarIcon: true,
         ])
         migrateLegacyNumberKeyMode()
     }
@@ -111,6 +113,12 @@ final class Preferences: ObservableObject {
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: Self.didChange, object: self)
         }
+    }
+
+    /// 是否在菜单栏显示图标；隐藏后用快捷键或再次打开应用唤出暂存夹，再点上面的齿轮进入设置。
+    var showMenuBarIcon: Bool {
+        get { defaults.bool(forKey: Key.showMenuBarIcon) }
+        set { changed(); defaults.set(newValue, forKey: Key.showMenuBarIcon) }
     }
 
     var edge: ShelfEdge {

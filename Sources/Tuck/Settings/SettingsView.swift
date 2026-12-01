@@ -38,6 +38,9 @@ struct GeneralSettingsView: View {
                 Toggle(isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin)) {
                     SettingLabel("登录时启动", error: loginError)
                 }
+                Toggle(isOn: $preferences.showMenuBarIcon) {
+                    SettingLabel("在菜单栏显示图标", info: "隐藏后，用快捷键或再次打开 Tuck 唤出暂存夹，点右上角的齿轮即可回到设置。")
+                }
             }
 
             Section("暂存夹") {

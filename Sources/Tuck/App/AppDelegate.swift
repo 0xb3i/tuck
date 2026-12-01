@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private lazy var settings = SettingsWindowController(preferences: preferences, hotKey: toggleHotKey)
 
-    private var statusItem: NSStatusItem!
+    private var statusItem: NSStatusItem?
     private var numberHotKeys: [HotKeyCenter.Token] = []
     private var globalOptionDigitHotKeys: [HotKeyCenter.Token] = []
 
@@ -41,11 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         NSApp.mainMenu = buildMainMenu()
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "tray.full", accessibilityDescription: "Tuck")
-        let menu = NSMenu()
-        menu.delegate = self
-        statusItem.menu = menu
+        updateStatusItem()
 
         // 没有 Dock 图标和主窗口，手动打开时弹出暂存夹作为反馈；登录时自动启动则保持安静。
         if !Self.launchedAsLoginItem(notification) {
@@ -69,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func preferencesDidChange() {
+        updateStatusItem()
         shelf.relayout()
         refreshGlobalOptionDigitHotKeys()
         if shelf.acceptsNumberKeys {
@@ -128,6 +125,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appItem.submenu = appMenu
         main.addItem(appItem)
         return main
+    }
+
+    /// 按设置创建或移除菜单栏图标；移除后系统会回收它在菜单栏中的位置。
+    private func updateStatusItem() {
+        guard preferences.showMenuBarIcon != (statusItem != nil) else { return }
+        if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+            return
+        }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "tray.full", accessibilityDescription: "Tuck")
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        statusItem = item
     }
 
     private func rebuildStatusMenu(_ menu: NSMenu) {
